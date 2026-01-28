@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pizza Poll</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Google Apps Script URL for centralized storage
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwj9ufmgEhNLACQT-rH85QEDnQ3ODIe8PEjLNg6iWCy_NlyIltKla-KlF5FmrWWLCFWwA/exec';
+
+        // Lucide icons as inline SVG components
+        const Pizza = () => (
+            <div className="text-6xl mb-4">🍕</div>
+        );
+
+        const Users = ({ className }) => (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+        );
+
+        const ShoppingCart = ({ className }) => (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="8" cy="21" r="1"/>
+                <circle cx="19" cy="21" r="1"/>
+                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+            </svg>
+        );
+
+        const Settings = ({ className }) => (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 1v6m0 6v6"/>
+                <path d="m4.93 4.93 4.24 4.24m5.66 5.66 4.24 4.24"/>
+                <path d="M1 12h6m6 0h6"/>
+                <path d="m4.93 19.07 4.24-4.24m5.66-5.66 4.24-4.24"/>
+            </svg>
+        );
+
+        const Trash2 = ({ className }) => (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+        );
+
+        const CheckCircle = ({ className }) => (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+        );
+
+        function PizzaPoll() {
+            const [isOrganizer, setIsOrganizer] = useState(false);
+            const [showSettings, setShowSettings] = useState(false);
+            const [pollSettings, setPollSettings] = useState({
+                title: "AI Committee Pizza Poll",
+                pizzaOptions: ["Margherita", "Pepperoni", "Sausage", "Mushroom"],
+                sliceOptions: [1, 2, 3, 4],
+                includeSalad: true
+            });
+            
+            const [responses, setResponses] = useState([]);
+            const [currentResponse, setCurrentResponse] = useState({
+                name: '',
+                slices: 2,
+                pizzas: [],
+                other: '',
+                salad: 'yes'
+            });
+            const [submitted, setSubmitted] = useState(false);
+
+            // Load data from storage
+            useEffect(() => {
+                const loadData = async () => {
+                    try {
+                        // Load settings from localStorage (settings stay local)
+                        const savedSettings = localStorage.getItem('pizza-poll-settings');
+                        if (savedSettings) {
+                            setPollSettings(JSON.parse(savedSettings));
+                        }
+                        
+                        // Load responses from Google Sheets
+                        const response = await fetch(SCRIPT_URL + '?action=getAll');
+                        const data = await response.json();
+                        if (data && Array.isArray(data)) {
+                            setResponses(data);
+                        }
+                    } catch (error) {
+                        console.log('Error loading data:', error);
+                    }
+                };
+                loadData();
+            }, []);
+
+            // Save settings
+            const saveSettings = (newSettings) => {
+                setPollSettings(newSettings);
+                try {
+                    localStorage.setItem('pizza-poll-settings', JSON.stringify(newSettings));
+                } catch (error) {
+                    console.error('Failed to save settings:', error);
+                }
+            };
+
+            // Save responses
+            const saveResponses = async (newResponses) => {
+                setResponses(newResponses);
+                // No need to save to localStorage anymore - data is in Google Sheets
+            };
+
+            const handlePizzaToggle = (pizza) => {
+                setCurrentResponse(prev => {
+                    const pizzas = prev.pizzas.includes(pizza)
+                        ? prev.pizzas.filter(p => p !== pizza)
+                        : prev.pizzas.length < 2
+                        ? [...prev.pizzas, pizza]
+                        : prev.pizzas;
+                    return { ...prev, pizzas };
+                });
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                
+                try {
+                    // Send to Google Sheets
+                    const response = await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            action: 'submit',
+                            name: currentResponse.name,
+                            slices: currentResponse.slices,
+                            pizzas: currentResponse.pizzas,
+                            other: currentResponse.other,
+                            salad: currentResponse.salad
+                        })
+                    });
+                    
+                    // Add to local state immediately for UI update
+                    const newResponses = [...responses, { ...currentResponse, id: Date.now() }];
+                    setResponses(newResponses);
+                    
+                    setSubmitted(true);
+                    setTimeout(() => {
+                        setCurrentResponse({
+                            name: '',
+                            slices: 2,
+                            pizzas: [],
+                            other: '',
+                            salad: 'yes'
+                        });
+                        setSubmitted(false);
+                    }, 2000);
+                } catch (error) {
+                    console.error('Error submitting:', error);
+                    alert('There was an error submitting your response. Please try again.');
+                }
+            };
+
+            const calculateOrder = () => {
+                if (responses.length === 0) return null;
+
+                const totalSlices = responses.reduce((sum, r) => sum + r.slices, 0);
+                const pizzaCount = {};
+                let saladCount = 0;
+
+                responses.forEach(r => {
+                    r.pizzas.forEach(pizza => {
+                        const pizzaName = pizza === 'Other' && r.other ? r.other : pizza;
+                        pizzaCount[pizzaName] = (pizzaCount[pizzaName] || 0) + 1;
+                    });
+                    if (r.salad === 'yes') saladCount++;
+                });
+
+                const sortedPizzas = Object.entries(pizzaCount)
+                    .sort((a, b) => b[1] - a[1]);
+
+                const slicesPerPizza = 8;
+                const totalPizzas = Math.ceil(totalSlices / slicesPerPizza);
+                
+                const pizzaOrder = {};
+                let remainingPizzas = totalPizzas;
+
+                sortedPizzas.forEach(([pizza, votes]) => {
+                    const proportion = votes / responses.length / 2;
+                    const pizzasForThisType = Math.max(1, Math.round(totalPizzas * proportion));
+                    if (remainingPizzas > 0) {
+                        pizzaOrder[pizza] = Math.min(pizzasForThisType, remainingPizzas);
+                        remainingPizzas -= pizzaOrder[pizza];
+                    }
+                });
+
+                if (remainingPizzas > 0 && sortedPizzas.length > 0) {
+                    pizzaOrder[sortedPizzas[0][0]] += remainingPizzas;
+                }
+
+                const saladPortions = Math.ceil(saladCount * 1.2);
+
+                return { pizzaOrder, saladPortions, totalSlices, totalPizzas, responses: responses.length };
+            };
+
+            const resetPoll = async () => {
+                if (confirm('Are you sure you want to clear all responses? This cannot be undone.')) {
+                    setResponses([]);
+                    alert('Note: To fully clear all data, you need to manually clear your Google Sheet.');
+                }
+            };
+
+            const order = calculateOrder();
+
+            if (showSettings) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-red-50 p-6">
+                        <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-xl p-8">
+                            <div className="flex items-center justify-between mb-6">
+                                <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                                    <Settings className="w-6 h-6" />
+                                    Customize Your Poll
+                                </h2>
+                                <button
+                                    onClick={() => setShowSettings(false)}
+                                    className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 transition"
+                                >
+                                    Done
+                                </button>
+                            </div>
+
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Poll Title
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={pollSettings.title}
+                                        onChange={(e) => saveSettings({ ...pollSettings, title: e.target.value })}
+                                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Pizza Options (one per line)
+                                    </label>
+                                    <textarea
+                                        value={pollSettings.pizzaOptions.join('\n')}
+                                        onChange={(e) => saveSettings({
+                                            ...pollSettings,
+                                            pizzaOptions: e.target.value.split('\n').filter(o => o.trim())
+                                        })}
+                                        rows={6}
+                                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent font-mono"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="flex items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={pollSettings.includeSalad}
+                                            onChange={(e) => saveSettings({ ...pollSettings, includeSalad: e.target.checked })}
+                                            className="w-4 h-4 text-orange-500"
+                                        />
+                                        <span className="text-sm font-medium text-gray-700">Include salad question</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (isOrganizer) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-red-50 p-6">
+                        <div className="max-w-4xl mx-auto">
+                            <div className="bg-white rounded-2xl shadow-xl p-8 mb-6">
+                                <div className="flex items-center justify-between mb-6">
+                                    <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
+                                        <ShoppingCart className="w-8 h-8 text-orange-500" />
+                                        Organizer Dashboard
+                                    </h1>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={async () => {
+                                                try {
+                                                    const response = await fetch(SCRIPT_URL + '?action=getAll');
+                                                    const data = await response.json();
+                                                    if (data && Array.isArray(data)) {
+                                                        setResponses(data);
+                                                    }
+                                                } catch (error) {
+                                                    console.error('Error refreshing:', error);
+                                                }
+                                            }}
+                                            className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition"
+                                        >
+                                            Refresh Data
+                                        </button>
+                                        <button
+                                            onClick={() => setShowSettings(true)}
+                                            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition flex items-center gap-2"
+                                        >
+                                            <Settings className="w-4 h-4" />
+                                            Settings
+                                        </button>
+                                        <button
+                                            onClick={resetPoll}
+                                            className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition flex items-center gap-2"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                            Reset
+                                        </button>
+                                        <button
+                                            onClick={() => setIsOrganizer(false)}
+                                            className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition"
+                                        >
+                                            View Poll
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="grid md:grid-cols-3 gap-4 mb-8">
+                                    <div className="bg-orange-100 p-4 rounded-lg">
+                                        <div className="text-orange-600 text-sm font-medium">Total Responses</div>
+                                        <div className="text-3xl font-bold text-orange-800">{responses.length}</div>
+                                    </div>
+                                    <div className="bg-red-100 p-4 rounded-lg">
+                                        <div className="text-red-600 text-sm font-medium">Total Slices Needed</div>
+                                        <div className="text-3xl font-bold text-red-800">{order?.totalSlices || 0}</div>
+                                    </div>
+                                    <div className="bg-green-100 p-4 rounded-lg">
+                                        <div className="text-green-600 text-sm font-medium">Pizzas to Order</div>
+                                        <div className="text-3xl font-bold text-green-800">{order?.totalPizzas || 0}</div>
+                                    </div>
+                                </div>
+
+                                {order && (
+                                    <div className="space-y-6">
+                                        <div className="bg-gradient-to-r from-orange-500 to-red-500 text-white p-6 rounded-xl">
+                                            <h2 className="text-2xl font-bold mb-4">📋 Recommended Order</h2>
+                                            <div className="space-y-3">
+                                                <div>
+                                                    <h3 className="font-semibold text-lg mb-2">Pizzas:</h3>
+                                                    <ul className="space-y-1 ml-4">
+                                                        {Object.entries(order.pizzaOrder).map(([pizza, count]) => (
+                                                            <li key={pizza} className="text-lg">
+                                                                • {count} {pizza} {count > 1 ? 'pizzas' : 'pizza'}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                                {pollSettings.includeSalad && order.saladPortions > 0 && (
+                                                    <div>
+                                                        <h3 className="font-semibold text-lg">Salad:</h3>
+                                                        <p className="ml-4 text-lg">• {order.saladPortions} servings (includes 20% buffer)</p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <h3 className="text-xl font-bold text-gray-800 mb-4">Individual Responses</h3>
+                                            <div className="space-y-3">
+                                                {responses.map((response) => (
+                                                    <div key={response.id} className="bg-gray-50 p-4 rounded-lg">
+                                                        <div className="font-semibold text-gray-800">{response.name}</div>
+                                                        <div className="text-sm text-gray-600 mt-1">
+                                                            {response.slices} slices • Likes: {response.pizzas.map(p => 
+                                                                p === 'Other' && response.other ? response.other : p
+                                                            ).join(', ')}
+                                                            {pollSettings.includeSalad && ` • Salad: ${response.salad}`}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {!order && (
+                                    <div className="text-center text-gray-500 py-12">
+                                        <Users className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                                        <p className="text-lg">No responses yet. Share the poll link with your team!</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-orange-50 to-red-50 p-6">
+                    <div className="max-w-2xl mx-auto">
+                        <div className="bg-white rounded-2xl shadow-xl p-8">
+                            <div className="text-center mb-8">
+                                <Pizza />
+                                <h1 className="text-3xl font-bold text-gray-800 mb-2">{pollSettings.title}</h1>
+                                <p className="text-gray-600">Help us order the perfect pizzas for tomorrow's meeting!</p>
+                            </div>
+
+                            {submitted ? (
+                                <div className="text-center py-12">
+                                    <CheckCircle className="w-20 h-20 mx-auto mb-4 text-green-500" />
+                                    <h2 className="text-2xl font-bold text-gray-800 mb-2">Thanks for voting!</h2>
+                                    <p className="text-gray-600">Your preferences have been recorded.</p>
+                                </div>
+                            ) : (
+                                <form onSubmit={handleSubmit} className="space-y-6">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Your Name
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={currentResponse.name}
+                                            onChange={(e) => setCurrentResponse({ ...currentResponse, name: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                                            placeholder="Enter your name"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-3">
+                                            How many slices of pizza do you typically eat?
+                                        </label>
+                                        <div className="flex gap-3">
+                                            {pollSettings.sliceOptions.map(num => (
+                                                <button
+                                                    key={num}
+                                                    type="button"
+                                                    onClick={() => setCurrentResponse({ ...currentResponse, slices: num })}
+                                                    className={`flex-1 py-3 rounded-lg font-semibold transition ${
+                                                        currentResponse.slices === num
+                                                            ? 'bg-orange-500 text-white'
+                                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                    }`}
+                                                >
+                                                    {num}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-3">
+                                            Pick your 2 favorite types of pizza/toppings
+                                        </label>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {pollSettings.pizzaOptions.map(pizza => (
+                                                <button
+                                                    key={pizza}
+                                                    type="button"
+                                                    onClick={() => handlePizzaToggle(pizza)}
+                                                    className={`py-3 px-4 rounded-lg font-medium transition ${
+                                                        currentResponse.pizzas.includes(pizza)
+                                                            ? 'bg-orange-500 text-white'
+                                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                    }`}
+                                                >
+                                                    {pizza}
+                                                </button>
+                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => handlePizzaToggle('Other')}
+                                                className={`py-3 px-4 rounded-lg font-medium transition ${
+                                                    currentResponse.pizzas.includes('Other')
+                                                        ? 'bg-orange-500 text-white'
+                                                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                }`}
+                                            >
+                                                Other
+                                            </button>
+                                        </div>
+                                        {currentResponse.pizzas.includes('Other') && (
+                                            <input
+                                                type="text"
+                                                value={currentResponse.other}
+                                                onChange={(e) => setCurrentResponse({ ...currentResponse, other: e.target.value })}
+                                                className="w-full mt-3 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                                                placeholder="Specify other topping..."
+                                            />
+                                        )}
+                                        <p className="text-sm text-gray-500 mt-2">
+                                            Selected: {currentResponse.pizzas.length}/2
+                                        </p>
+                                    </div>
+
+                                    {pollSettings.includeSalad && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-3">
+                                                Would you like salad?
+                                            </label>
+                                            <div className="flex gap-3">
+                                                {['yes', 'no'].map(option => (
+                                                    <button
+                                                        key={option}
+                                                        type="button"
+                                                        onClick={() => setCurrentResponse({ ...currentResponse, salad: option })}
+                                                        className={`flex-1 py-3 rounded-lg font-semibold transition capitalize ${
+                                                            currentResponse.salad === option
+                                                                ? 'bg-green-500 text-white'
+                                                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                        }`}
+                                                    >
+                                                        {option}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <button
+                                        type="submit"
+                                        className="w-full py-4 rounded-lg font-bold text-lg transition bg-gradient-to-r from-orange-500 to-red-500 text-white hover:from-orange-600 hover:to-red-600"
+                                    >
+                                        Submit My Vote
+                                    </button>
+                                </form>
+                            )}
+
+                            <div className="mt-8 pt-6 border-t border-gray-200">
+                                <button
+                                    onClick={() => setIsOrganizer(true)}
+                                    className="text-sm text-gray-500 hover:text-gray-700 transition"
+                                >
+                                    Are you the organizer? Click here
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PizzaPoll />);
+    </script>
+</body>
+</html>
